@@ -10,5 +10,8 @@ Measured on macOS 27.3 with a Sony WH-1000XM5, unless noted.
 - **Leave out the output device's microphone** (`kAudioSubDeviceInputChannelsKey: 0`). Otherwise the app asks for microphone access and pushes a Bluetooth headset into call mode.
 - **`NSAudioCaptureUsageDescription` needs a real `Info.plist`.** Set as an `INFOPLIST_KEY_` build setting, Xcode drops it. (Reported by others, not reproduced here.)
 - **The hardened runtime needs no entitlement for tap capture.**
+- **`onAppear` also fires for windows nobody can see** (hidden, minimized, covered). Check `NSWindow.occlusionState` before doing repeated work.
+- **Redrawing costs more than the audio.** Updating a small panel twice a second used about 8% CPU, against 0.1% for the audio thread.
+- **Opening an app right after its old copy quits can fail with error -600.** Retry after a moment.
 - **In zsh, `log` is a builtin.** Use `/usr/bin/log` to read the system log.
 - **Counting zero crossings is a bad pitch test** when anything else is playing. Measure a narrow band around an unusual frequency instead.

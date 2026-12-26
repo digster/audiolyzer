@@ -45,6 +45,7 @@ off ──> listening ──(real sound heard)──> playing
 - **Audio thread rules.** Everything the callback touches lives in `RenderKernel.c`. Functions there are marked `nonblocking`, and `-Wfunction-effects` is an error, so an allocation or lock fails the build. Core Audio calls the C function directly; no Swift runs on that thread.
 - **Sharing with the audio thread.** Single-writer relaxed atomics. The control side writes `mode`, the audio thread writes the meters.
 - **Blocking calls stay off the main thread.** `PassthroughEngine` is an actor on its own dispatch queue, because starting a tap blocks while the permission prompt is open.
+- **Measurements only update while a panel is visible**, at most once a second (`EngineModel.receive`). State changes always get through.
 - **Time is a parameter.** Engine methods take `at:`, so tests run without waiting.
 - **Privacy in logs.** Never log device UIDs (they contain the Bluetooth MAC address) or device names.
 
