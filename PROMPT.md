@@ -20,3 +20,4 @@ Plan for it.
 - (Follow-up comment on the version 1 features in the plan) Just have one script mac.sh with the install option. Don't include the uninstall option.
 - start phases 1 and 2
 - (When asked to allow viewing the app window) Can you instead render the output to an image and analyze it?
+- (On the four phase 2 checks) most of the things are working I didn't check the others.
