@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Audiolyzer plan</title>
+<meta name="claude:search" content="Implementation plan for Audiolyzer, a macOS system-wide audio equalizer app. Read it to review and comment on the decisions, architecture, version 1 features, seven build phases, tests and risks. Steel, black and red layout that opens with a headphone correction curve. Also called a technical design doc, project plan or spec.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --steel:light-dark(#d5dbe0,#16191c);--paper:light-dark(#fff,#20262a);--ink:light-dark(#0d0f11,#eef1f3);
+  --mute:light-dark(#434c54,#aeb8c0);--line:light-dark(#a3adb5,#434d55);--red:#d81f14;--redink:light-dark(#b3160c,#ff8278);
+  --panel:light-dark(#0d0f11,#090b0c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--steel);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+
+/* Full-width bands; content is capped at 1240px inside each one. */
+.band{padding:clamp(32px,4.5vw,64px) max(5vw,16px)}
+.band>*{max-width:1240px;margin-inline:auto}
+.paper{background:var(--paper)}
+h1,h2,h3,.fig{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;line-height:1.08;letter-spacing:-.015em;margin:0}
+h1{font-size:clamp(34px,5vw,52px);max-width:19ch;margin-inline:0}
+h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:14px}
+h3{font-size:19px;line-height:1.25}
+p{margin:0 0 12px;max-width:68ch}.band>p{margin-inline:auto}
+.head{margin-bottom:24px}.head p{color:var(--mute);margin:0}
+a{color:inherit;text-decoration-color:var(--red);text-decoration-thickness:2px;text-underline-offset:3px}
+a:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+code{font-size:.9em;overflow-wrap:anywhere}
+ul,ol{margin:0;padding-left:20px}li{margin-bottom:8px;max-width:68ch}
+.mute{color:var(--mute)}
+
+/* Section links */
+nav{background:var(--panel);color:#fff;padding:0 max(5vw,16px)}
+nav div{display:flex;gap:24px;overflow-x:auto;max-width:1240px;margin:auto}
+nav a{flex:none;padding:12px 0;min-height:44px;font-size:14px;text-decoration:none}
+nav a:hover{text-decoration:underline}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:2}}
+
+/* Hero */
+.hero{padding-bottom:0}
+.lead{font-size:18px;margin-top:16px}
+.status{font-size:14px;color:var(--mute);margin-top:4px}
+figure{margin:0}
+.curve{background:var(--panel);color:#fff;padding:22px max(5vw,16px) 26px}
+.curve>*{max-width:1240px;margin-inline:auto}
+.curve svg{display:block;width:100%;height:clamp(240px,34vw,360px)}
+.curve text{font:13px Inter,system-ui,sans-serif;fill:#c6ced4}.curve .hot{fill:#fff;font-weight:600;font-size:14px}
+figcaption{font-size:14px;margin-top:10px}.curve figcaption{color:#c6ced4}
+
+/* Repeating grids */
+.grid{display:grid;gap:28px 36px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.two{grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))}
+.grid p{margin:6px 0 0}
+.ask>div{background:var(--paper);padding:20px 22px;border-radius:4px}
+.fig{font-size:clamp(30px,3.6vw,44px);margin-bottom:8px}
+
+/* Signal path: a row on wide screens, a column on phones */
+.flow{list-style:none;padding:0;display:grid;gap:34px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.flow li{position:relative;margin:0;padding:16px 18px;background:var(--steel);border-radius:4px;font-size:15px}
+.flow li.us{background:var(--red);color:#fff}
+.flow b{display:block;font-size:17px;margin-bottom:4px}
+.flow li+li::before{content:"→";position:absolute;left:-28px;top:50%;translate:0 -50%;font-size:22px;color:var(--ink)}
+@media(max-width:760px){.flow{grid-template-columns:minmax(0,1fr)}.flow li+li::before{content:"↓";left:18px;top:-17px}}
+
+/* Tables */
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;padding:8px 16px 8px 0;border-bottom:2px solid var(--ink)}
+td{padding:12px 16px 12px 0;border-bottom:1px solid var(--line);vertical-align:top}
+td:first-child{font-weight:600}
+
+/* Settings sketch */
+.mock{background:var(--steel);border-radius:10px;padding:18px 20px;max-width:460px}
+.mock .row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid var(--line)}
+.mock small{display:block;font-size:13px;color:var(--mute);margin-top:12px}
+.sw{flex:none;width:44px;height:26px;border-radius:13px;background:var(--red);position:relative}
+.sw::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;right:3px}
+.sw.off{background:var(--line)}.sw.off::after{right:auto;left:3px}
+
+/* Phases */
+.phase{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:10px 40px;padding:22px 0;border-top:1px solid var(--line)}
+.phase p{margin:6px 0 0}.phase .done{font-weight:600;margin:0 0 6px}
+.gate{background:var(--red);color:#fff;border:0;padding:26px 24px;margin-block:6px;border-radius:4px}
+.gate+.phase{border-top:0}
+@media(max-width:760px){.phase{grid-template-columns:minmax(0,1fr)}}
+
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}
+.stack td{display:flow-root;border:0;padding:3px 0 3px 8em}.stack td::before{content:attr(data-l);float:left;width:7.5em;margin-left:-8em;font-weight:400;color:var(--mute)}}
+</style>
+</head>
+<body>
+
+<header class="band hero" id="top">
+  <h1>Equalize all Mac audio without installing a driver</h1>
+  <div>
+    <p class="lead">Audiolyzer is a native macOS app that equalizes everything your Mac plays, in the spirit of eqMac, SoundSource and EQ Studio. The first test device is the Sony WH-1000XM5. The riskiest part, passing live audio through the headset, is proven before any interface is built.</p>
+    <p class="status">Status on 26 December 2026: phase 1 is done. Phase 2 works on the XM5 and is being tested.</p>
+  </div>
+  <div style="height:20px"></div>
+</header>
+
+<figure class="curve">
+  <svg id="curve" role="img" aria-label="Correction curve for the Sony WH-1000XM5. It cuts bass by up to 5.9 decibels near 170 hertz, then boosts the upper midrange to a peak of 6.25 decibels near 2.4 kilohertz."></svg>
+  <figcaption>The XM5's default preset in version 1, drawn from AutoEq's ten filters (dots mark each one). The highest point is +6.25 dB, but the published profile only lowers the volume by 6.2 dB, so the app calculates that reduction itself.</figcaption>
+</figure>
+
+<nav aria-label="Sections"><div>
+  <a href="#confirm">To confirm</a><a href="#decisions">Decisions</a><a href="#how">How it works</a><a href="#xm5">XM5</a><a href="#features">Features</a><a href="#icons">Dock and menu bar</a><a href="#phases">Phases</a><a href="#permission">Permission</a><a href="#testing">Testing</a><a href="#risks">Risks</a><a href="#references">References</a>
+</div></nav>
+
+<main>
+<section class="band" id="confirm">
+  <div class="head"><h2>Four things to confirm or change</h2><p>The plan assumes these. Each one changes the work if you disagree.</p></div>
+  <div class="grid two ask">
+    <div id="confirm-indicator"><h3>The recording indicator is acceptable</h3><p>macOS will ask for the System Audio Recording permission, and comparable apps report that its purple indicator shows while the EQ runs. Audio is processed in memory and never stored or sent.</p><p class="mute">Otherwise: build a virtual audio driver, with an admin install and more breakage across macOS updates. A simple one would ask for microphone access instead, because the app has to read the driver as an input device.</p></div>
+    <div id="confirm-local"><h3>It only needs to run on your Mac for now</h3><p>This Mac has an Apple Development certificate, which is enough for that.</p><p class="mute">Otherwise: sharing it cleanly needs a paid Developer ID and notarization.</p></div>
+    <div id="confirm-macos"><h3>It can require macOS 26 or later</h3><p>Version 26 can exclude apps by bundle ID and re-attach when an excluded app relaunches. This Mac runs 27.3.</p><p class="mute">Otherwise: that tracking has to be written and tested by hand.</p></div>
+    <div id="confirm-perapp"><h3>Per-app volume and EQ can wait</h3><p>Version 1 applies one EQ to everything, with a list of apps to leave alone.</p><p class="mute">Otherwise: version 1 grows by a separate tap for each app and a mixer view.</p></div>
+  </div>
+</section>
+
+<section class="band paper" id="decisions">
+  <div class="head"><h2>Technical decisions</h2></div>
+  <table class="stack">
+    <thead><tr><th>Area</th><th>Choice</th><th>Why</th></tr></thead>
+    <tbody>
+    <tr><td data-l="Area">Audio capture</td><td data-l="Choice">Core Audio process tap, no virtual driver</td><td data-l="Why">No installer, admin password or <code>coreaudiod</code> restart. If the app dies, macOS destroys the tap and normal sound should return. It should perform at least as well as a driver: the EQ work is the same and the audio takes a shorter route.</td></tr>
+    <tr><td data-l="Area">Interface</td><td data-l="Choice">SwiftUI, Swift 6</td><td data-l="Why">Native menu bar, settings and accessibility support.</td></tr>
+    <tr><td data-l="Area">Audio render code</td><td data-l="Choice">Small C module</td><td data-l="Why">Clang can reject allocations and locks at compile time (<code>-Werror=function-effects</code>, checked on this Mac).</td></tr>
+    <tr><td data-l="Area">Filters</td><td data-l="Choice">RBJ biquads, double precision</td><td data-l="Why">Reproduces AutoEq's published XM5 curve within 0.08 dB, checked at 44.1 and 48 kHz.</td></tr>
+    <tr><td data-l="Area">Project layout</td><td data-l="Choice">Xcode app target plus a local Swift package</td><td data-l="Why">The app target gives stable signing, which the audio permission is tied to. The package keeps the logic testable with <code>swift test</code>.</td></tr>
+    <tr><td data-l="Area">Dependencies</td><td data-l="Choice">None at runtime</td><td data-l="Why">Everything needed is in the SDK.</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="band paper" id="how" style="padding-top:0">
+  <div class="head"><h2>How it works</h2><p>The app captures what other apps play, mutes the original and plays the equalized version to the same headphones.</p></div>
+  <ol class="flow">
+    <li><b>Your apps</b>Music, browser, video and calls play as usual.</li>
+    <li><b>Process tap</b>Captures their audio and mutes the original.</li>
+    <li class="us"><b>Audiolyzer</b>Preamp, then EQ, then limiter.</li>
+    <li><b>Real output</b>The XM5, still the selected output device.</li>
+  </ol>
+  <div style="height:24px"></div>
+  <div class="grid two">
+    <ul>
+      <li>The tap excludes Audiolyzer itself. Otherwise the app would capture its own output and feed back.</li>
+      <li>A private aggregate device joins the tap and the real output. Only this app can see it, and it disappears with the app.</li>
+      <li>The output stays the real device, so volume keys and the headset's own volume should keep working.</li>
+    </ul>
+    <ul>
+      <li>Settings reach the render thread as a fixed-size struct through a lock-free triple buffer. The thread never sees a half-updated filter, and there is no memory to free.</li>
+      <li>Changes crossfade over about 20 ms, so dragging a slider doesn't click.</li>
+    </ul>
+  </div>
+  <div style="height:28px"></div>
+  <h3>Code modules</h3>
+  <div style="height:14px"></div>
+  <div class="grid" id="modules" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))">
+    <div><b>Audiolyzer (app)</b><p>Menu bar panel, main window, settings and onboarding.</p></div>
+    <div><b>EQCore</b><p>Bands, presets, device profiles, import/export and saving. No audio or interface imports.</p></div>
+    <div><b>RenderKernel (C)</b><p>Biquad cascade, preamp, limiter and meters. No allocation, locks or Swift runtime calls.</p></div>
+    <div><b>AudioEngine</b><p>Tap and aggregate lifecycle, device monitoring, permission state and recovery.</p></div>
+  </div>
+</section>
+
+<section class="band" id="xm5">
+  <div class="head"><h2>What the XM5 changes</h2><p>These values were read from your connected headset.</p></div>
+  <div class="grid">
+    <div><p class="fig">44.1 or 16 kHz</p><b>Output sample rates</b><p>It drops to 16 kHz when its mic is in use, so filters must be rebuilt for the new rate.</p></div>
+    <div><p class="fig">203 ms</p><b>Reported latency (8,961 frames)</b><p>The app adds 23 to 25 ms (measured), which is small next to this.</p></div>
+    <div><p class="fig">14 to 1,024</p><b>Buffer size range, in frames</b><p>Default to 512, matching the device's current setting.</p></div>
+  </div>
+  <div style="height:32px"></div>
+  <div class="grid two">
+    <div id="call-mode"><h3>Call mode</h3><p>Below 32 kHz the app releases the tap and lets audio play untouched, then resumes when the call ends. EQ has little value on a 16 kHz signal, and a similar app (MacEQ) has an open bug where Zoom audio cuts out.</p></div>
+    <div><h3>No microphone access</h3><p>The aggregate requests zero input channels from the headset, so the EQ can't itself trigger call mode.</p></div>
+    <div id="xm5-profile"><h3>Default profile</h3><p>AutoEq's WH-1000XM5 profile (10 filters, oratory1990 measurement) comes included, with attribution, and is the headset's default. It is an ordinary preset: you can edit, replace or remove it like any other AutoEq profile, and once removed it stays removed. The AutoEq repository is MIT licensed. Confirm the measurement's own terms before any public release.</p></div>
+    <div><h3>Avoiding double EQ</h3><p>Onboarding reminds you to turn off the EQ in Sony's phone app, since the headset applies it separately.</p></div>
+  </div>
+</section>
+
+<section class="band paper" id="features">
+  <div class="head"><h2>Version 1 features</h2></div>
+  <div class="grid two">
+    <ul>
+      <li>System-wide EQ with on/off, preamp and level-matched bypass for fair A/B comparison.</li>
+      <li>Simple view (10 sliders) and Advanced view (parametric bands on a draggable curve), both editing the same bands.</li>
+      <li>Automatic preamp calculated from the real curve peak, plus a limiter as a safety net.</li>
+      <li>Presets you can add, edit, rename and remove, including the ones that come with the app. Import and export AutoEq and Equalizer APO text files.</li>
+    </ul>
+    <ul>
+      <li>A remembered preset for each output device. If that preset is removed, the device goes back to flat.</li>
+      <li>Live spectrum, computed only while visible.</li>
+      <li>App exclusion list.</li>
+      <li>Settings for the Dock icon, menu bar icon, launch at login and buffer size.</li>
+      <li id="install-script">One script, <code>mac.sh</code>. Running <code>./mac.sh install</code> builds the app, signs it, puts it in Applications and opens it. Run it again to update; your presets stay. It needs Xcode on the Mac.</li>
+    </ul>
+  </div>
+  <div style="height:20px"></div>
+  <h3>Later, not in version 1</h3>
+  <p id="later" style="margin-top:8px">Per-app volume and EQ, AutoEq catalogue browser, global shortcuts, crossfeed, Audio Unit plugins, and a notarized public release.</p>
+</section>
+
+<section class="band paper" id="icons" style="padding-top:0">
+  <div class="head"><h2>Dock and menu bar icons</h2><p>Settings &gt; General has two switches. Both start on, and at least one always stays on.</p></div>
+  <div class="grid two">
+    <div class="mock">
+      <b>General</b>
+      <div class="row"><span>Show Dock icon</span><span class="sw off" role="img" aria-label="Off"></span></div>
+      <div class="row"><span>Show menu bar icon</span><span class="sw" role="img" aria-label="On, locked"></span></div>
+      <small>The menu bar icon stays on while the Dock icon is hidden, so you can always reach the app. With the Dock icon hidden, the app doesn't appear in Cmd-Tab. (Sketch, not final design.)</small>
+    </div>
+    <ul>
+      <li>The app launches as a menu bar app (<code>LSUIElement</code>) and adds the Dock icon if the setting is on, so a hidden icon never flashes at launch.</li>
+      <li>The Dock icon follows the setting only, never whether a window is open. iQualize has an open bug where its hidden icon reappears until the setting is toggled again.</li>
+      <li>Opening the app again from Finder or Spotlight always shows the main window.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="band" id="phases">
+  <div class="head"><h2>Seven build phases</h2><p>Each phase ends in something runnable and is committed in logical units.</p></div>
+  <div class="phase" id="phase-1"><div><h3>Phase 1: Foundation</h3><p>Xcode project, package, tests, logging (<code>OSLog</code>), MIT license (digster), README, ARCHITECTURE.md, CLAUDE.md, <code>.gitignore</code>, and the <code>mac.sh</code> install script.</p></div><div><p class="done">Done when</p><code>./mac.sh install</code> installs and opens the signed, empty app, and <code>swift test</code> passes.</div></div>
+  <div class="phase gate" id="phase-2"><div><h3>Phase 2: Pass-through on the XM5 (go or no-go)</h3><p>Build only the plumbing: the app catches the sound your Mac is playing and passes it to the XM5 unchanged, with no EQ yet. If it works, you hear no difference. This is the part most likely to go wrong, so it is tested before any screens are built. (In code: the tap, aggregate device and render callback.)</p><p><b>Decided:</b> by default the app catches only sound already headed for the current output. That leaves alone any app you set to play somewhere else, and it captures at the headset's own sample rate. Catching every app stays available as an option.</p></div>
+    <div><p class="done">Done when, on the XM5</p><ul><li>30 minutes of music plays with no dropouts, at the correct pitch.</li><li>Volume keys work.</li><li><code>kill -9</code> on the app brings normal sound back immediately.</li><li>Denying permission leaves normal sound playing, not silence.</li><li>A Zoom or FaceTime call using the XM5 mic keeps its audio.</li><li>CPU use and added delay are measured and recorded.</li></ul><p><b>If it fails:</b> stop and reconsider a virtual audio driver before building further.</p></div></div>
+  <div class="phase" id="phase-3"><div><h3>Phase 3: EQ engine</h3><p>Filters, preamp, limiter, crossfades and the lock-free settings handoff.</p></div><div><p class="done">Done when</p>The XM5 curve matches AutoEq's reference data within 0.1 dB, and parameter sweeps produce no clicks.</div></div>
+  <div class="phase" id="phase-4"><div><h3>Phase 4: Staying alive</h3><p>One state machine owns every start, stop and rebuild. It handles device switching, headset disconnects, sample-rate changes, sleep and wake (bounded retries), <code>coreaudiod</code> restarts and a tap that goes silent. It releases the tap when nothing is playing, so the headset and Mac can sleep.</p></div><div><p class="done">Done when</p>Every row of the <a href="#matrix">manual test matrix</a> passes.</div></div>
+  <div class="phase" id="phase-5"><div><h3>Phase 5: Interface</h3><p>Menu bar panel, main window, settings (including the icon switches) and first-run permission flow. Light and dark mode, keyboard and VoiceOver support.</p></div><div><p class="done">Done when</p>Everything in version 1 is reachable by mouse, keyboard and VoiceOver.</div></div>
+  <div class="phase" id="phase-6"><div><h3>Phase 6: Presets and device profiles</h3><p>Preset storage, AutoEq import, the default XM5 profile and automatic switching per device.</p></div><div><p class="done">Done when</p>Connecting the XM5 applies its preset, and switching to the speakers restores theirs. Removing the XM5 profile leaves the headset flat, and it is still gone after a restart.</div></div>
+  <div class="phase" id="phase-7"><div><h3>Phase 7: Finish</h3><p>Spectrum, app icon, CPU and battery measurement, documentation and a local release build.</p></div><div><p class="done">Done when</p>The release build runs on this Mac, its CPU and battery use is recorded, and the documentation is current.</div></div>
+</section>
+
+<section class="band paper" id="permission">
+  <div class="head"><h2>Asking for permission without silencing the Mac</h2><p>macOS doesn't document a way to check this permission. Without it a tap delivers silence, so muting the original sound too early would silence the Mac.</p></div>
+  <ol class="grid" style="list-style-position:inside;padding:0">
+    <li><b>Explain, then listen.</b> The app explains the request, then starts a tap that does not mute anything.</li>
+    <li><b>Wait for real audio.</b> It waits until sound arrives while something is playing.</li>
+    <li><b>Only then mute.</b> It switches to muting mode and starts the EQ.</li>
+  </ol>
+  <p style="margin-top:16px">Some apps call private macOS functions to check instead. This plan avoids them because they can break without notice.</p>
+</section>
+
+<section class="band" id="testing">
+  <div class="head"><h2>Testing</h2></div>
+  <h3>Automated</h3>
+  <div class="grid two" style="margin-top:12px">
+    <ul>
+      <li>Filter response against AutoEq's reference data at 44.1, 48 and 96 kHz.</li>
+      <li>Limiter ceiling, silence in and silence out, and no NaN or runaway values from extreme presets.</li>
+      <li>Settings handoff under Thread Sanitizer.</li>
+    </ul>
+    <ul>
+      <li>Preset parsing with malformed, empty and out-of-range files.</li>
+      <li>State machine transitions using a fake audio system.</li>
+      <li>Dock and menu bar rule: both can never be off.</li>
+    </ul>
+  </div>
+  <div style="height:24px"></div>
+  <h3 id="matrix">Manual, on the XM5, MacBook speakers and HDMI monitor</h3>
+  <table class="stack" style="margin-top:12px">
+    <thead><tr><th>Situation</th><th>Expected</th></tr></thead>
+    <tbody>
+    <tr><td data-l="Situation">XM5 connects or disconnects during playback</td><td data-l="Expected">Moves to the new output with the correct preset and no loud burst</td></tr>
+    <tr><td data-l="Situation">Mic opens on the XM5</td><td data-l="Expected">Call mode, then EQ returns</td></tr>
+    <tr><td data-l="Situation">Sleep and wake</td><td data-l="Expected">EQ resumes without intervention</td></tr>
+    <tr><td data-l="Situation">Output changed quickly several times</td><td data-l="Expected">Settles on the last one</td></tr>
+    <tr><td data-l="Situation">Protected video (Apple TV, Netflix in Safari)</td><td data-l="Expected">Plays; note whether EQ applies</td></tr>
+    <tr><td data-l="Situation">App with exclusive device access</td><td data-l="Expected">Plays without EQ</td></tr>
+    <tr><td data-l="Situation">AirPlay output</td><td data-l="Expected">Plays; note whether EQ applies</td></tr>
+    <tr><td data-l="Situation">Permission revoked while running</td><td data-l="Expected">Normal sound and a clear message</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="band paper" id="risks">
+  <div class="head"><h2>Risks</h2></div>
+  <table class="stack">
+    <thead><tr><th>Risk</th><th>Handling</th></tr></thead>
+    <tbody>
+    <tr><td data-l="Risk">Tap silently delivers zeros</td><td data-l="Handling">Detect silence while an app is playing, rebuild both tap and aggregate, then fall back to bypass</td></tr>
+    <tr><td data-l="Risk">Calls break</td><td data-l="Handling">Call mode, exclusion list, and a call test in phase 2</td></tr>
+    <tr><td data-l="Risk">Audio glitches from slow render code</td><td data-l="Handling">Compile-time checks, fixed memory, and CPU measurement in phases 2 and 7</td></tr>
+    <tr><td data-l="Risk">Boosts clip or play too loud</td><td data-l="Handling">Automatic preamp, limiter, and a fade-in on every start</td></tr>
+    <tr><td data-l="Risk">Other people can't open the app</td><td data-l="Handling">Accepted for now; see <a href="#confirm-local">the assumption above</a></td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="band" id="references">
+  <div class="head"><h2>References</h2></div>
+  <ul>
+    <li><a href="https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps">Apple: Capturing system audio with Core Audio taps</a></li>
+    <li><a href="https://github.com/jaakkopasanen/AutoEq/tree/master/results/oratory1990/over-ear/Sony%20WH-1000XM5">AutoEq WH-1000XM5 profile</a></li>
+    <li><a href="https://github.com/zollans/OnlyEQ">OnlyEQ</a> (Unlicense): same architecture, useful for comparison</li>
+    <li><a href="https://github.com/DariusCorvus/iqualize/issues/210">iQualize issue 210</a>: Dock icon bug</li>
+    <li><a href="https://github.com/jatinindia/MacEQ/issues/3">MacEQ issue 3</a>: Zoom audio bug</li>
+    <li><a href="https://dev.to/zernonia/per-app-volume-on-macos-without-an-audio-driver-fnb">Per-app volume without a driver</a>: microphone and permission pitfalls</li>
+  </ul>
+</section>
+</main>
+
+<script>
+{
+  // AutoEq's WH-1000XM5 filters: [type, centre Hz, gain dB, Q].
+  const FILTERS=[['LS',105,-3.2,.7],['PK',2448,6.9,2.46],['PK',173,-5.6,.96],['PK',3028,-5.4,2.03],['PK',1327,3.3,.58],
+    ['HS',10000,4.9,.7],['PK',6110,-2.3,5.81],['PK',875,-1.2,4.07],['PK',1197,1,3.28],['PK',63,.4,2.13]];
+  const RATE=44100;
+
+  // RBJ cookbook coefficients, the same formulas planned for the render kernel.
+  const coefficients=([type,f0,gain,q])=>{
+    const A=10**(gain/40),w=2*Math.PI*f0/RATE,c=Math.cos(w),a=Math.sin(w)/(2*q),s=2*Math.sqrt(A)*a;
+    if(type==='PK')return[1+a*A,-2*c,1-a*A,1+a/A,-2*c,1-a/A];
+    const k=type==='LS'?1:-1;
+    return[A*(A+1-k*(A-1)*c+s),2*k*A*(A-1-k*(A+1)*c),A*(A+1-k*(A-1)*c-s),A+1+k*(A-1)*c+s,-2*k*(A-1+k*(A+1)*c),A+1+k*(A-1)*c-s];
+  };
+  const sections=FILTERS.map(coefficients);
+
+  // Squared magnitude of (x0 + x1 z^-1 + x2 z^-2) at angular frequency w.
+  const power=(x0,x1,x2,w)=>(x0+x1*Math.cos(w)+x2*Math.cos(2*w))**2+(x1*Math.sin(w)+x2*Math.sin(2*w))**2;
+  const response=f=>{const w=2*Math.PI*f/RATE;return sections.reduce((sum,[b0,b1,b2,a0,a1,a2])=>sum+10*Math.log10(power(b0,b1,b2,w)/power(a0,a1,a2,w)),0)};
+
+  const svg=document.getElementById('curve');
+  const draw=()=>{
+    const W=svg.clientWidth,H=svg.clientHeight,L=46,R=8,T=14,B=28,LOW=-8.5,HIGH=8.5;
+    if(!W)return;
+    const x=f=>L+(W-L-R)*Math.log10(f/20)/3,y=d=>T+(H-T-B)*(HIGH-d)/(HIGH-LOW);
+    const points=Array.from({length:1501},(_,i)=>{const f=20*10**(i/500);return[f,response(f)]});
+    const peak=points.reduce((a,b)=>b[1]>a[1]?b:a),dip=points.reduce((a,b)=>b[1]<a[1]?b:a);
+    const line=points.map(([f,d])=>x(f).toFixed(1)+','+y(d).toFixed(1)).join(' ');
+    const hz=f=>f<1000?f+' Hz':f/1000+' kHz';
+    const ticks=W<560?[20,100,1000,10000]:[20,50,100,200,500,1000,2000,5000,10000,20000];
+    svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+    svg.innerHTML=
+      [-6,0,6].map(d=>`<line x1="${L}" x2="${W-R}" y1="${y(d)}" y2="${y(d)}" stroke="#fff" stroke-opacity="${d?.16:.5}"/><text x="${L-8}" y="${y(d)+4}" text-anchor="end">${d>0?'+':d<0?'−':''}${Math.abs(d)} dB</text>`).join('')+
+      ticks.map((f,i)=>`<text x="${x(f)}" y="${H-6}" text-anchor="${i?(f===20000?'end':'middle'):'start'}">${hz(f)}</text>`).join('')+
+      `<polygon points="${x(20)},${y(0)} ${line} ${x(20000)},${y(0)}" fill="#d81f14" fill-opacity=".55"/>`+
+      `<polyline points="${line}" fill="none" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>`+
+      FILTERS.map(([,f])=>`<circle cx="${x(f)}" cy="${y(response(f))}" r="4.5" fill="#0d0f11" stroke="#fff" stroke-width="2"/>`).join('')+
+      `<text class="hot" x="${x(peak[0])}" y="${y(peak[1])-12}" text-anchor="middle">+${peak[1].toFixed(2)} dB peak</text>`+
+      `<text class="hot" x="${x(dip[0])}" y="${y(dip[1])+24}" text-anchor="middle">−${Math.abs(dip[1]).toFixed(1)} dB</text>`;
+  };
+  const resize=new ResizeObserver(draw);
+  resize.observe(svg);
+}
+</script>
+</body>
+</html>

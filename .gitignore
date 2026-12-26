@@ -1,0 +1,18 @@
+# macOS
+.DS_Store
+
+# Build output
+build/
+.build/
+DerivedData/
+*.xcresult
+
+# Xcode, per-user state
+xcuserdata/
+*.xcuserstate
+
+# Swift Package Manager
+.swiftpm/
+
+# Local signing overrides (team ID)
+Config/Local.xcconfig

@@ -1,0 +1,22 @@
+# Prompts
+
+## 2026-12-26
+
+- I want to create a system audio equalizer app similar to eqmac, soundsource, eq studio etc for my mac.
+- Just as an fyi I will initially be testing it with my Sony WH-1000XM5.
+- Make sure we have an option in the settings to hide the dock icon and to have its icon in the menu bar.
+
+Plan for it.
+
+- create the plan in html so that I can comment on it. Remove the markdown.
+
+- Few questions on the plan -
+  - Is the XM5 AutoEQ profile built in or is it addable or removable like any other profile from AutoEQ? You can have it as a default profile.
+  - Will using a virtual driver be more performant than the process tap?
+- (On adding AutoEq search inside the app to version 1) Keep it for later
+- (Comment on phase 2 of the plan) Explain in simple language.
+- (Comment on the filters row of the plan) Are we building specifically for the XM5 or are other headphones supported as well? What do the filters here mean exactly? Are they part of autoeq?
+- (Comment on the version 1 features in the plan) Also add convenience scripts to install the app.
+- (Follow-up comment on the version 1 features in the plan) Just have one script mac.sh with the install option. Don't include the uninstall option.
+- start phases 1 and 2
+- (When asked to allow viewing the app window) Can you instead render the output to an image and analyze it?
