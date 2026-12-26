@@ -39,6 +39,15 @@ stop_running_app() {
   fail "$APP_NAME is still running. Quit it and try again."
 }
 
+# macOS can refuse to open an app for a moment after its old copy has quit.
+open_app() {
+  for _ in {1..10}; do
+    open "$INSTALLED_APP" 2>/dev/null && return 0
+    sleep 0.5
+  done
+  fail "$APP_NAME is installed but could not be opened. Open it from Applications."
+}
+
 install_app() {
   xcrun --find xcodebuild >/dev/null 2>&1 || fail "Xcode is needed to build $APP_NAME."
 
@@ -68,7 +77,7 @@ install_app() {
   rm -rf "$INSTALLED_APP"
   mv "$staged" "$INSTALLED_APP"
 
-  open "$INSTALLED_APP"
+  open_app
   echo "Installed and opened $INSTALLED_APP"
 }
 
