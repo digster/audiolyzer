@@ -32,8 +32,7 @@ NSApplication.shared.setActivationPolicy(.prohibited)
 /// A model in a given state, backed by throwaway storage.
 private func model(_ state: EngineState, device name: String = "WH-1000XM5", configure: (EqualizerModel) -> Void = { _ in }) -> EqualizerModel {
     let id = UUID().uuidString
-    let defaults = UserDefaults(suiteName: "render-ui-\(id)")!
-    defer { defaults.removePersistentDomain(forName: "render-ui-\(id)") }
+    let defaults = MemoryDefaults()
     defaults.set(true, forKey: "hasSeenWelcome")
     defaults.set(state != .off, forKey: "engineEnabled")
     let model = EqualizerModel(
@@ -47,7 +46,7 @@ private func model(_ state: EngineState, device name: String = "WH-1000XM5", con
 }
 
 private func editor(_ mode: EqualizerView.Mode) -> UserDefaults {
-    let defaults = UserDefaults(suiteName: "render-ui-\(mode.rawValue)")!
+    let defaults = MemoryDefaults()
     defaults.set(mode.rawValue, forKey: "editorMode")
     return defaults
 }
@@ -83,7 +82,7 @@ private func musicSpectrum() -> SpectrumAnalyzer {
 }
 
 private let mainSize = CGSize(width: 860, height: 680)
-private let icons = AppIconSettings(defaults: UserDefaults(suiteName: "render-ui-icons")!) { _ in }
+private let icons = AppIconSettings(defaults: MemoryDefaults()) { _ in }
 
 try draw("main-simple", size: mainSize, EqualizerView(model: model(.playing), defaults: editor(.simple), spectrum: musicSpectrum()))
 try draw("main-advanced", size: mainSize, EqualizerView(model: model(.playing) { $0.settings.bands[1].gain = 9 }, defaults: editor(.advanced)))

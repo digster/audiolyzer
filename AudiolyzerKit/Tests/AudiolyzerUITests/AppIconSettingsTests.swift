@@ -4,8 +4,7 @@ import Testing
 @testable import AudiolyzerUI
 
 @Suite struct AppIconSettingsTests {
-    private let suite = "tests-\(UUID().uuidString)"
-    private var defaults: UserDefaults { UserDefaults(suiteName: suite)! }
+    private let defaults = MemoryDefaults()
     private final class Dock { var changes: [Bool] = [] }
     private let dock = Dock()
 

@@ -13,16 +13,17 @@ private nonisolated struct NoHardware: AudioHardware {
     func isAnyAppPlaying(on device: OutputDevice?, excluding excludedApps: Set<String>) -> Bool { false }
 }
 
-@Suite struct EqualizerModelTests {
+@Suite final class EqualizerModelTests { // a class, so that it can clean up after itself
     private let folder = URL.temporaryDirectory.appending(path: "audiolyzer-model-\(UUID().uuidString)")
-    private let suite = "tests-\(UUID().uuidString)"
+    private let defaults = MemoryDefaults()
 
     init() throws { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+    deinit { try? FileManager.default.removeItem(at: folder) }
 
     private func model(connect device: String? = "WH-1000XM5") -> EqualizerModel {
         let model = EqualizerModel(
             hardware: NoHardware(), file: LibraryFile(url: folder.appending(path: "library.json")),
-            defaults: UserDefaults(suiteName: suite)!)
+            defaults: defaults)
         if let device { connect(device, to: model) }
         return model
     }
@@ -103,7 +104,7 @@ private nonisolated struct NoHardware: AudioHardware {
     }
 
     @Test func ignoresNonsenseBufferSizes() {
-        UserDefaults(suiteName: suite)!.set(7, forKey: "bufferFrames")
+        defaults.set(7, forKey: "bufferFrames")
         #expect(model().options.bufferFrames == 512)
     }
 

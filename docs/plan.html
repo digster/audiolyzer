@@ -98,7 +98,7 @@ td:first-child{font-weight:600}
   <h1>Equalize all Mac audio without installing a driver</h1>
   <div>
     <p class="lead">Audiolyzer is a native macOS app that equalizes everything your Mac plays, in the spirit of eqMac, SoundSource and EQ Studio. The first test device is the Sony WH-1000XM5. The riskiest part, passing live audio through the headset, is proven before any interface is built.</p>
-    <p class="status">Status on 26 December 2026: phase 1 is done. Phase 2 works on the XM5 and passed its 30-minute stability run. Listening, volume keys, permission and call checks are left.</p>
+    <p class="status">Status on 26 December 2026: all seven phases are built and installed. What's left are the checks that need a person: a call, turning the permission off, switching outputs, sleep and VoiceOver.</p>
   </div>
   <div style="height:20px"></div>
 </header>
@@ -109,12 +109,12 @@ td:first-child{font-weight:600}
 </figure>
 
 <nav aria-label="Sections"><div>
-  <a href="#confirm">To confirm</a><a href="#decisions">Decisions</a><a href="#how">How it works</a><a href="#xm5">XM5</a><a href="#features">Features</a><a href="#icons">Dock and menu bar</a><a href="#phases">Phases</a><a href="#permission">Permission</a><a href="#testing">Testing</a><a href="#risks">Risks</a><a href="#references">References</a>
+  <a href="#confirm">Assumptions</a><a href="#decisions">Decisions</a><a href="#how">How it works</a><a href="#xm5">XM5</a><a href="#features">Features</a><a href="#icons">Dock and menu bar</a><a href="#phases">Phases</a><a href="#permission">Permission</a><a href="#testing">Testing</a><a href="#risks">Risks</a><a href="#references">References</a>
 </div></nav>
 
 <main>
 <section class="band" id="confirm">
-  <div class="head"><h2>Four things to confirm or change</h2><p>The plan assumes these. Each one changes the work if you disagree.</p></div>
+  <div class="head"><h2>Four things this plan assumes</h2><p>Agreed when work started. Changing one changes the work.</p></div>
   <div class="grid two ask">
     <div id="confirm-indicator"><h3>The recording indicator is acceptable</h3><p>macOS will ask for the System Audio Recording permission, and comparable apps report that its purple indicator shows while the EQ runs. Audio is processed in memory and never stored or sent.</p><p class="mute">Otherwise: build a virtual audio driver, with an admin install and more breakage across macOS updates. A simple one would ask for microphone access instead, because the app has to read the driver as an input device.</p></div>
     <div id="confirm-local"><h3>It only needs to run on your Mac for now</h3><p>This Mac has an Apple Development certificate, which is enough for that.</p><p class="mute">Otherwise: sharing it cleanly needs a paid Developer ID and notarization.</p></div>
@@ -173,7 +173,7 @@ td:first-child{font-weight:600}
   <div class="head"><h2>What the XM5 changes</h2><p>These values were read from your connected headset.</p></div>
   <div class="grid">
     <div><p class="fig">44.1 or 16 kHz</p><b>Output sample rates</b><p>It drops to 16 kHz when its mic is in use, so filters must be rebuilt for the new rate.</p></div>
-    <div><p class="fig">203 ms</p><b>Reported latency (8,961 frames)</b><p>The app adds 23 to 25 ms (measured), which is small next to this.</p></div>
+    <div><p class="fig">203 ms</p><b>Reported latency (8,961 frames)</b><p>The app adds about 27 ms (measured, including the limiter), which is small next to this.</p></div>
     <div><p class="fig">14 to 1,024</p><b>Buffer size range, in frames</b><p>Default to 512, matching the device's current setting.</p></div>
   </div>
   <div style="height:32px"></div>
