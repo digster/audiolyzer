@@ -46,11 +46,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             contentRect: NSRect(x: 0, y: 0, width: 860, height: 680),
             styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Audiolyzer"
-        window.contentViewController = NSHostingController(rootView: EqualizerView(model: model))
+        let content = NSHostingController(rootView: EqualizerView(model: model))
+        content.sizingOptions = .minSize // by default the window shrinks to fit
+        window.contentViewController = content
         window.setContentSize(NSSize(width: 860, height: 680))
         window.isReleasedWhenClosed = false
         window.center()
-        window.setFrameAutosaveName("main")
+        window.setFrameAutosaveName("equalizer")
         return window
     }
 

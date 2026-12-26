@@ -73,8 +73,9 @@ public actor EqualizerEngine {
     static let retryDelays: [Duration] = [.milliseconds(500), .seconds(1), .seconds(2), .seconds(4), .seconds(8)]
     /// Asking which apps are playing takes many calls to the audio service.
     static let activityCheckInterval = Duration.seconds(1)
-    /// The same while idle, where a device event normally announces playback.
-    static let idleCheckInterval = Duration.seconds(5)
+    /// The same while idle, where a device event usually announces playback. It
+    /// doesn't if the device was already in use, for example by an excluded app.
+    static let idleCheckInterval = Duration.seconds(2)
     static let reportInterval = Duration.seconds(60)
 
     public nonisolated let snapshots: AsyncStream<EngineSnapshot>
