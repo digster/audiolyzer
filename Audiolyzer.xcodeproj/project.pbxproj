@@ -7,7 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A10000000000000000000001 /* AudioEngine in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000002 /* AudioEngine */; };
+		A10000000000000000000001 /* AudiolyzerUI in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000002 /* AudiolyzerUI */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -24,7 +24,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A10000000000000000000001 /* AudioEngine in Frameworks */,
+				A10000000000000000000001 /* AudiolyzerUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -68,7 +68,7 @@
 			);
 			name = Audiolyzer;
 			packageProductDependencies = (
-				A10000000000000000000002 /* AudioEngine */,
+				A10000000000000000000002 /* AudiolyzerUI */,
 			);
 			productName = Audiolyzer;
 			productReference = A10000000000000000000010 /* Audiolyzer.app */;
@@ -190,9 +190,9 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		A10000000000000000000002 /* AudioEngine */ = {
+		A10000000000000000000002 /* AudiolyzerUI */ = {
 			isa = XCSwiftPackageProductDependency;
-			productName = AudioEngine;
+			productName = AudiolyzerUI;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
