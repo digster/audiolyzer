@@ -40,6 +40,9 @@ public struct Band: Codable, Equatable, Identifiable, Sendable {
         self.isEnabled = isEnabled
     }
 
+    /// Whether this band leaves the sound alone.
+    public var isNeutral: Bool { !isEnabled || (kind.usesGain && gain == 0) }
+
     /// The same band with every value forced into its allowed range. Files and
     /// typed input can hold anything, including values that are not numbers.
     public var clamped: Band {
@@ -87,8 +90,7 @@ public struct EQSettings: Codable, Equatable, Sendable {
 
     /// Whether these settings leave the sound alone.
     public var isFlat: Bool {
-        let hasNoEffect = bands.allSatisfy { !$0.isEnabled || ($0.kind.usesGain && $0.gain == 0) }
-        return hasNoEffect && (preamp == .automatic || preamp == .manual(0))
+        bands.allSatisfy(\.isNeutral) && (preamp == .automatic || preamp == .manual(0))
     }
 }
 

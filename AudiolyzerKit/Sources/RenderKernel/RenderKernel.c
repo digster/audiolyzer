@@ -181,25 +181,22 @@ static void adoptSettings(RKKernel *kernel) __attribute__((nonblocking)) {
 }
 
 /// Runs the equalizer over one block, blending old and new settings if needed.
-static void equalize(RKKernel *kernel, double *const block[2], uint32_t frames) __attribute__((nonblocking)) {
+static void equalize(RKKernel *kernel, Frame *block, uint32_t frames) __attribute__((nonblocking)) {
     Chain *current = &kernel->chains[kernel->currentChain];
     if (kernel->crossfade >= 1) {
         chainProcess(current, block, frames);
         return;
     }
 
-    double oldLeft[BLOCK_FRAMES], oldRight[BLOCK_FRAMES];
-    double *const oldBlock[2] = {oldLeft, oldRight};
-    memcpy(oldLeft, block[0], frames * sizeof(double));
-    memcpy(oldRight, block[1], frames * sizeof(double));
-    chainProcess(&kernel->chains[kernel->currentChain ^ 1], oldBlock, frames);
+    Frame old[BLOCK_FRAMES];
+    memcpy(old, block, frames * sizeof(Frame));
+    chainProcess(&kernel->chains[kernel->currentChain ^ 1], old, frames);
     chainProcess(current, block, frames);
 
     double mix = kernel->crossfade;
     for (uint32_t i = 0; i < frames; i++) {
         mix = fmin(mix + kernel->fadeStep, 1);
-        block[0][i] = oldLeft[i] + (block[0][i] - oldLeft[i]) * mix;
-        block[1][i] = oldRight[i] + (block[1][i] - oldRight[i]) * mix;
+        block[i] = old[i] + (block[i] - old[i]) * mix;
     }
     kernel->crossfade = mix;
 }
@@ -237,8 +234,7 @@ void RKKernelRender(RKKernel *kernel, const AudioBufferList *input, AudioBufferL
     uint32_t zeroRun = kernel->zeroRun;
     bool signal = false, limited = false, broken = false;
 
-    double left[BLOCK_FRAMES], right[BLOCK_FRAMES];
-    double *const block[2] = {left, right};
+    Frame block[BLOCK_FRAMES];
     const uint64_t played = LOAD(kernel->historyCount);
 
     for (uint32_t start = 0; start < frames; start += BLOCK_FRAMES) {
@@ -259,12 +255,11 @@ void RKKernelRender(RKKernel *kernel, const AudioBufferList *input, AudioBufferL
             }
             // A misbehaving app can send infinities or NaN. One of those would
             // stay in the filters forever, so it is dropped here.
-            left[i] = isfinite(l) ? l : 0;
-            right[i] = isfinite(r) ? r : 0;
+            block[i] = (Frame){isfinite(l) ? l : 0, isfinite(r) ? r : 0};
         }
 
         equalize(kernel, block, count);
-        for (uint32_t i = 0; i < count; i++) broken |= !isfinite(left[i]) || !isfinite(right[i]);
+        for (uint32_t i = 0; i < count; i++) broken |= !isfinite(block[i].x + block[i].y);
         if (broken) break;
         limited |= limiterProcess(&kernel->limiter, block, count);
 
@@ -274,12 +269,12 @@ void RKKernelRender(RKKernel *kernel, const AudioBufferList *input, AudioBufferL
             else if (fade > target) fade = fmax(fade - kernel->fadeStep, target);
 
             const uint32_t o = start + i;
-            STORE(kernel->history[(played + o) % RKHistoryFrames], (float)(0.5 * (left[i] + right[i]) * fade));
+            STORE(kernel->history[(played + o) % RKHistoryFrames], (float)(0.5 * (block[i].x + block[i].y) * fade));
             if (outRight.samples) {
-                outLeft.samples[o * outLeft.stride] = (float)(left[i] * fade);
-                outRight.samples[o * outRight.stride] = (float)(right[i] * fade);
+                outLeft.samples[o * outLeft.stride] = (float)(block[i].x * fade);
+                outRight.samples[o * outRight.stride] = (float)(block[i].y * fade);
             } else {
-                outLeft.samples[o * outLeft.stride] = (float)(0.5 * (left[i] + right[i]) * fade);
+                outLeft.samples[o * outLeft.stride] = (float)(0.5 * (block[i].x + block[i].y) * fade);
             }
         }
     }

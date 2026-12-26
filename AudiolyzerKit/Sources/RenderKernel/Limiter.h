@@ -2,6 +2,8 @@
 #ifndef RK_LIMITER_H
 #define RK_LIMITER_H
 
+#include "Equalizer.h"
+
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -25,7 +27,7 @@ typedef struct {
     double releaseStep;
 
     uint32_t position;
-    double delay[2][LIMITER_CAPACITY];
+    Frame delay[LIMITER_CAPACITY];
 
     // Candidates for the window's lowest gain, in rising order (monotonic queue).
     double queueGain[LIMITER_CAPACITY];
@@ -40,7 +42,7 @@ typedef struct {
 
 static inline void limiterReset(Limiter *limiter) __attribute__((nonblocking)) {
     for (uint32_t i = 0; i < LIMITER_CAPACITY; i++) {
-        limiter->delay[0][i] = limiter->delay[1][i] = 0;
+        limiter->delay[i] = 0;
         limiter->history[i] = 1;
     }
     limiter->position = 0;
@@ -57,18 +59,15 @@ static inline void limiterSetup(Limiter *limiter, double sampleRate) {
     limiterReset(limiter);
 }
 
-/// Processes both channels in place. Returns whether it turned anything down.
-static inline bool limiterProcess(Limiter *limiter, double *const channels[2], uint32_t frames)
-    __attribute__((nonblocking)) {
+/// Processes a block in place. Returns whether it turned anything down.
+static inline bool limiterProcess(Limiter *limiter, Frame *block, uint32_t frames) __attribute__((nonblocking)) {
     const uint32_t mask = LIMITER_CAPACITY - 1;
     const uint32_t window = limiter->window;
     bool limited = false;
 
     for (uint32_t i = 0; i < frames; i++) {
         const uint32_t now = limiter->position++;
-        const double left = channels[0][i];
-        const double right = channels[1][i];
-        const double peak = fmax(fabs(left), fabs(right));
+        const double peak = fmax(fabs(block[i].x), fabs(block[i].y));
         const double needed = peak > 1 ? 1 / peak : 1;
 
         // Step 2. Drop candidates that can no longer be the lowest, then expired ones.
@@ -94,12 +93,11 @@ static inline bool limiterProcess(Limiter *limiter, double *const channels[2], u
         const double gain = limiter->historySum / window;
         limited |= gain < 1;
 
-        limiter->delay[0][now & mask] = left;
-        limiter->delay[1][now & mask] = right;
-        const uint32_t oldest = (now - (window - 1)) & mask;
+        limiter->delay[now & mask] = block[i];
+        const Frame out = limiter->delay[(now - (window - 1)) & mask] * gain;
         // The clamp only catches rounding in the last digit.
-        channels[0][i] = fmax(-1, fmin(1, limiter->delay[0][oldest] * gain));
-        channels[1][i] = fmax(-1, fmin(1, limiter->delay[1][oldest] * gain));
+        block[i].x = fmax(-1, fmin(1, out.x));
+        block[i].y = fmax(-1, fmin(1, out.y));
     }
     return limited;
 }

@@ -72,7 +72,8 @@ public struct RenderSettings: Equatable, Sendable {
     public init(_ settings: EQSettings, bypassed: Bool, sampleRate: Double) {
         let response = FrequencyResponse(settings, sampleRate: sampleRate)
         gain = pow(10, (bypassed ? response.matchedBypassGain : response.preampGain) / 20)
-        sections = bypassed ? [] : response.sections
+        // Most outputs stay flat, and then there is nothing to calculate.
+        sections = bypassed || settings.bands.allSatisfy(\.isNeutral) ? [] : response.sections
     }
 }
 

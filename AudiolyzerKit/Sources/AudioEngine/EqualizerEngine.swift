@@ -29,6 +29,20 @@ public struct EngineSnapshot: Sendable {
     public init() {}
 }
 
+/// Runs an actor on its own dispatch queue.
+///
+/// `DispatchSerialQueue` can do this by itself, but it hands work over in a way
+/// Thread Sanitizer cannot follow, which then reports races that don't exist.
+private final class QueueExecutor: SerialExecutor {
+    private let queue: DispatchQueue
+    init(label: String) { queue = DispatchQueue(label: label, qos: .userInitiated) }
+
+    func enqueue(_ job: consuming ExecutorJob) {
+        let job = UnownedJob(job)
+        queue.async { job.runSynchronously(on: self.asUnownedSerialExecutor()) }
+    }
+}
+
 /// Decides when to capture, when to take over the sound and when to let go.
 /// Every start, stop and rebuild goes through here.
 ///
@@ -64,9 +78,9 @@ public actor EqualizerEngine {
     static let reportInterval = Duration.seconds(60)
 
     public nonisolated let snapshots: AsyncStream<EngineSnapshot>
-    public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+    public nonisolated var unownedExecutor: UnownedSerialExecutor { executor.asUnownedSerialExecutor() }
 
-    private let queue = DispatchSerialQueue(label: "com.digster.audiolyzer.engine", qos: .userInitiated)
+    private let executor = QueueExecutor(label: "com.digster.audiolyzer.engine")
     private let log = Logger(subsystem: "com.digster.audiolyzer", category: "engine")
     private let continuation: AsyncStream<EngineSnapshot>.Continuation
     private let hardware: any AudioHardware
