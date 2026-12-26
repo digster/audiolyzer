@@ -21,3 +21,4 @@ Plan for it.
 - start phases 1 and 2
 - (When asked to allow viewing the app window) Can you instead render the output to an image and analyze it?
 - (On the four phase 2 checks) most of the things are working I didn't check the others.
+- Keep working on everything one after the other, we'll check everything at the end.

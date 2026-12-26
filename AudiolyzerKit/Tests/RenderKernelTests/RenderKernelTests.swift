@@ -7,6 +7,8 @@ import Testing
     private static let rate = 48_000.0
     /// Comfortably longer than the 20 ms fade.
     private static let fadeFrames = 1_024
+    /// The limiter's look-ahead at 48 kHz, which delays all output.
+    private static let delay = 72
 
     /// Runs one cycle. Each inner array is one buffer of interleaved samples.
     private func render(
@@ -73,11 +75,27 @@ import Testing
         #expect(meters.signalCycles == 0)
     }
 
+    /// Renders `input`, then enough extra to flush the look-ahead, and returns
+    /// what came out once the delay has passed.
+    private func renderDelayed(
+        _ kernel: OpaquePointer, input: [Float], inputChannels: Int = 2, outputBuffers: Int = 1,
+        outputChannels: Int = 2
+    ) -> [[Float]] {
+        let frames = input.count / inputChannels
+        let padded = input + Array(repeating: 0, count: Self.delay * inputChannels)
+        return render(
+            kernel, input: [padded], inputChannels: inputChannels, outputBuffers: outputBuffers,
+            outputChannels: outputChannels, frames: frames + Self.delay
+        ).map { Array($0.dropFirst(Self.delay * outputChannels)) }
+    }
+
     @Test func playModeCopiesInputExactly() throws {
         let kernel = try playingKernel()
         defer { RKKernelDestroy(kernel) }
+        #expect(RKKernelLookaheadFrames(kernel) == UInt32(Self.delay))
         let samples: [Float] = [0.1, -0.2, 0.3, -0.4, 1, -1]
-        #expect(render(kernel, input: [samples], frames: 3) == [samples])
+        #expect(renderDelayed(kernel, input: samples) == [samples])
+        #expect(RKKernelReadMeters(kernel).limitedCycles == 0)
     }
 
     @Test func fadesInWithoutJumps() throws {
@@ -88,25 +106,27 @@ import Testing
         let left = stride(from: 0, to: output.count, by: 2).map { output[$0] }
         #expect(left.first! < 0.01)
         #expect(left.last! == 1)
-        #expect(zip(left, left.dropFirst()).allSatisfy { $1 >= $0 && $1 - $0 < 0.002 })
+        // The input itself starts abruptly, so skip the moment it arrives.
+        let ramp = left.dropFirst(Self.delay + 1)
+        #expect(zip(ramp, ramp.dropFirst()).allSatisfy { $1 >= $0 && $1 - $0 < 0.002 })
     }
 
     @Test func monoOutputAveragesBothSides() throws {
         let kernel = try playingKernel()
         defer { RKKernelDestroy(kernel) }
-        #expect(render(kernel, input: [[1, 0, 0.5, 0.5]], outputChannels: 1, frames: 2) == [[0.5, 0.5]])
+        #expect(renderDelayed(kernel, input: [1, 0, 0.5, 0.5], outputChannels: 1) == [[0.5, 0.5]])
     }
 
     @Test func monoInputFeedsBothSides() throws {
         let kernel = try playingKernel()
         defer { RKKernelDestroy(kernel) }
-        #expect(render(kernel, input: [[0.25, 0.5]], inputChannels: 1, frames: 2) == [[0.25, 0.25, 0.5, 0.5]])
+        #expect(renderDelayed(kernel, input: [0.25, 0.5], inputChannels: 1) == [[0.25, 0.25, 0.5, 0.5]])
     }
 
     @Test func handlesSeparateChannelBuffersAndSilencesExtras() throws {
         let kernel = try playingKernel()
         defer { RKKernelDestroy(kernel) }
-        let output = render(kernel, input: [[0.1, 0.2, 0.3, 0.4]], outputBuffers: 4, outputChannels: 1, frames: 2)
+        let output = renderDelayed(kernel, input: [0.1, 0.2, 0.3, 0.4], outputBuffers: 4, outputChannels: 1)
         #expect(output == [[0.1, 0.3], [0.2, 0.4], [0, 0], [0, 0]])
     }
 
@@ -114,7 +134,8 @@ import Testing
         let kernel = try playingKernel()
         defer { RKKernelDestroy(kernel) }
         #expect(render(kernel, input: [], frames: 2) == [[0, 0, 0, 0]])
-        #expect(render(kernel, input: [[0.5, 0.5]], frames: 2) == [[0.5, 0.5, 0, 0]])
+        // Two frames wanted, one supplied: the second stays silent.
+        #expect(render(kernel, input: [[0.5, 0.5]], frames: 2)[0].suffix(2) == [0, 0])
     }
 
     @Test func countsShortGapsButNotPauses() throws {
@@ -154,7 +175,127 @@ import Testing
         cycle(at: 2_560)
         let meters = RKKernelReadMeters(kernel)
         #expect(meters.discontinuities == 1)
-        #expect(abs(meters.addedDelaySeconds - 0.02) < 0.0001)
+        #expect(abs(meters.addedDelaySeconds - (0.02 + Double(Self.delay) / Self.rate)) < 0.0001)
         #expect(meters.renderSecondsPeak > 0)
+    }
+
+    // MARK: Equalizer and limiter
+
+    /// Renders any length of interleaved stereo in hardware-sized pieces.
+    private func process(_ kernel: OpaquePointer, _ input: [Float], onCycle: (Int) -> Void = { _ in }) -> [Float] {
+        stride(from: 0, to: input.count, by: 1_024).flatMap { start in
+            onCycle(start / 1_024)
+            let piece = Array(input[start..<min(start + 1_024, input.count)])
+            return render(kernel, input: [piece], frames: piece.count / 2)[0]
+        }
+    }
+    private func sine(_ frequency: Double, amplitude: Double, seconds: Double) -> [Float] {
+        (0..<Int(seconds * Self.rate)).flatMap { frame -> [Float] in
+            let value = Float(amplitude * sin(2 * .pi * frequency * Double(frame) / Self.rate))
+            return [value, value]
+        }
+    }
+
+    @Test func gainIsApplied() throws {
+        let kernel = try playingKernel()
+        defer { RKKernelDestroy(kernel) }
+        RKKernelSetEqualizer(kernel, 0.5, nil, 0)
+        let output = process(kernel, Array(repeating: 0.8, count: 8_192))
+        #expect(output.suffix(100).allSatisfy { abs($0 - 0.4) < 1e-6 })
+    }
+
+    @Test func neverExceedsFullScale() throws {
+        let kernel = try playingKernel()
+        defer { RKKernelDestroy(kernel) }
+        RKKernelSetEqualizer(kernel, 16, nil, 0) // +24 dB
+        var generator = SystemRandomNumberGenerator()
+        let noise = (0..<200_000).map { _ in Float.random(in: -1...1, using: &generator) }
+        let output = process(kernel, noise)
+        #expect(output.allSatisfy { abs($0) <= 1 })
+        #expect(output.contains { abs($0) > 0.9 }) // limited, not crushed
+        #expect(RKKernelReadMeters(kernel).limitedCycles > 0)
+    }
+
+    @Test func limiterLetsGoAfterAPeak() throws {
+        let kernel = try playingKernel()
+        defer { RKKernelDestroy(kernel) }
+        var input = sine(200, amplitude: 0.5, seconds: 3)
+        for index in 9_600..<9_620 { input[index] = 4 }
+        let output = process(kernel, input)
+        #expect(output.allSatisfy { abs($0) <= 1 })
+        let end = Array(output.suffix(9_600))
+        let expected = Array(input.dropLast(Self.delay * 2).suffix(9_600))
+        #expect(zip(end, expected).allSatisfy { abs($0 - $1) < 1e-4 })
+    }
+
+    @Test func changingSettingsWhilePlayingDoesNotClick() throws {
+        let kernel = try playingKernel()
+        defer { RKKernelDestroy(kernel) }
+        let input = sine(100, amplitude: 0.25, seconds: 3)
+        // Like dragging a slider: a new gain, up to +12 dB, for every buffer.
+        let output = process(kernel, input) { cycle in
+            let gain = pow(10, (12 * abs(sin(Double(cycle) / 20))) / 20)
+            var identity = RKBiquad(b0: gain, b1: 0, b2: 0, a1: 0, a2: 0)
+            RKKernelSetEqualizer(kernel, 1, &identity, 1)
+        }
+        // A click is a jump much steeper than the loudest version of the tone.
+        let steepest = 0.25 * 4 * 2 * .pi * 100 / Self.rate
+        let left = stride(from: 4_096, to: output.count, by: 2).map { Double(output[$0]) }
+        #expect(zip(left, left.dropFirst()).allSatisfy { abs($1 - $0) < steepest * 1.2 })
+    }
+
+    @Test func recoversFromInvalidInput() throws {
+        let kernel = try playingKernel()
+        defer { RKKernelDestroy(kernel) }
+        var section = RKBiquad(b0: 1, b1: -1.9, b2: 0.95, a1: -1.9, a2: 0.95) // passes sound through, but has memory
+        RKKernelSetEqualizer(kernel, 1, &section, 1)
+        var input = sine(440, amplitude: 0.5, seconds: 1)
+        input[1_000] = .nan
+        input[2_001] = .infinity
+        input[3_000] = -.infinity
+        let output = process(kernel, input)
+        #expect(output.allSatisfy { $0.isFinite && abs($0) <= 1 })
+        #expect(output.suffix(2_000).contains { abs($0) > 0.4 })
+    }
+
+    @Test func recoversFromAnUnstableFilter() throws {
+        let kernel = try playingKernel()
+        defer { RKKernelDestroy(kernel) }
+        var runaway = RKBiquad(b0: 1, b1: 0, b2: 0, a1: -3, a2: 0)
+        RKKernelSetEqualizer(kernel, 1, &runaway, 1)
+        #expect(process(kernel, sine(440, amplitude: 0.5, seconds: 1)).allSatisfy { $0.isFinite && abs($0) <= 1 })
+        RKKernelSetEqualizer(kernel, 1, nil, 0)
+        let output = process(kernel, sine(440, amplitude: 0.5, seconds: 1))
+        #expect(output.suffix(2_000).contains { abs($0) > 0.4 })
+    }
+
+    @Test func tooManyBandsAreCutOff() throws {
+        let kernel = try playingKernel()
+        defer { RKKernelDestroy(kernel) }
+        let halves = [RKBiquad](repeating: RKBiquad(b0: 0.5, b1: 0, b2: 0, a1: 0, a2: 0), count: 100)
+        RKKernelSetEqualizer(kernel, pow(2, 32), halves, 100)
+        #expect(process(kernel, Array(repeating: 0.5, count: 8_192)).suffix(10).allSatisfy { abs($0 - 0.5) < 1e-6 })
+    }
+
+    /// Hammers the hand-off from another thread. Every published setting leaves
+    /// the sound unchanged, so any half-written one would show in the output.
+    /// Also run with `--sanitize=thread`, which reports the race itself.
+    @Test func settingsHandoffIsSafeAcrossThreads() async throws {
+        let kernel = try playingKernel()
+        defer { RKKernelDestroy(kernel) }
+        let handle = UInt(bitPattern: kernel)
+        let writer = Task.detached {
+            let kernel = OpaquePointer(bitPattern: handle)!
+            let identity = [RKBiquad](repeating: RKBiquad(b0: 1, b1: 0, b2: 0, a1: 0, a2: 0), count: 32)
+            var turn = 0
+            while !Task.isCancelled {
+                turn += 1
+                RKKernelSetEqualizer(kernel, 1, identity, turn % 2 == 0 ? 32 : 0)
+            }
+        }
+        let output = process(kernel, Array(repeating: 0.5, count: 400_000))
+        writer.cancel()
+        await writer.value
+        #expect(output.dropFirst(200).allSatisfy { $0 == 0.5 })
     }
 }
