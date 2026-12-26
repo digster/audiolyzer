@@ -72,6 +72,7 @@ struct EngineStatusView: View {
         switch snapshot.state {
         case .off: ("Off. Your Mac plays sound normally.", "power", false)
         case .switching: ("Switching output…", "arrow.triangle.2.circlepath", false)
+        case .idle: ("Ready. Nothing is playing.", "moon.zzz", false)
         case .listening(missingAudio: false): ("Ready. Play something to begin.", "ear", false)
         case .listening(missingAudio: true):
             ("No sound is reaching Audiolyzer. If something is playing, allow Audiolyzer in System Settings > Privacy & Security > Screen & System Audio Recording.", "exclamationmark.triangle", true)

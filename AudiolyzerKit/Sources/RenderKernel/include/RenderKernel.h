@@ -66,6 +66,11 @@ RKMeters RKKernelReadMeters(const RKKernel *kernel);
 /// crossfades to it. `gain` is linear and applied before the bands.
 void RKKernelSetEqualizer(RKKernel *kernel, double gain, const RKBiquad *_Nullable bands, uint32_t bandCount);
 
+/// Copies the latest `count` output samples, mixed to mono, oldest first. Zeros
+/// fill in for sound that has not been played yet. At most RKHistoryFrames / 2.
+void RKKernelReadHistory(const RKKernel *kernel, float *samples, uint32_t count);
+#define RKHistoryFrames 16384
+
 /// Frames by which the limiter delays the sound.
 uint32_t RKKernelLookaheadFrames(const RKKernel *kernel);
 

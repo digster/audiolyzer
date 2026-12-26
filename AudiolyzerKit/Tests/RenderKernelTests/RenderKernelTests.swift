@@ -269,6 +269,23 @@ import Testing
         #expect(output.suffix(2_000).contains { abs($0) > 0.4 })
     }
 
+    @Test func historyHoldsTheLatestOutput() throws {
+        let kernel = try playingKernel()
+        defer { RKKernelDestroy(kernel) }
+        let output = process(kernel, (0..<60_000).map { Float($0 / 2) / 30_000 })
+        var recent = [Float](repeating: 9, count: 4_096)
+        RKKernelReadHistory(kernel, &recent, 4_096)
+        #expect(recent == stride(from: output.count - 8_192, to: output.count, by: 2).map { output[$0] })
+    }
+
+    @Test func historyStartsSilent() throws {
+        let kernel = try #require(RKKernelCreate(Self.rate))
+        defer { RKKernelDestroy(kernel) }
+        var recent = [Float](repeating: 9, count: 256)
+        RKKernelReadHistory(kernel, &recent, 256)
+        #expect(recent.allSatisfy { $0 == 0 })
+    }
+
     @Test func tooManyBandsAreCutOff() throws {
         let kernel = try playingKernel()
         defer { RKKernelDestroy(kernel) }

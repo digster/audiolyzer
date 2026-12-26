@@ -1,4 +1,5 @@
 import CoreAudio
+import EQCore
 import Foundation
 import RenderKernel
 import Synchronization
@@ -19,7 +20,6 @@ final class CoreAudioTapSession: TapSession, @unchecked Sendable { // `resources
     }
 
     private static let log = Logger(subsystem: "com.digster.audiolyzer", category: "session")
-    private static let preferredBufferFrames: UInt32 = 512
 
     let sampleRate: Double
     let bufferFrames: Int
@@ -28,11 +28,15 @@ final class CoreAudioTapSession: TapSession, @unchecked Sendable { // `resources
     private let description: CATapDescription
     private let resources: Mutex<Resources>
     private let overloadCount = Mutex(0)
+    private let ownProcess: AudioObjectID
 
-    init(device: OutputDevice, scope: TapScope) throws {
+    init(device: OutputDevice, options: CaptureOptions) throws {
         var resources = Resources()
         do {
-            description = try Self.makeDescription(device: device, scope: scope)
+            ownProcess = try Self.findOwnProcess()
+            description = Self.makeDescription(
+                device: device, scope: options.scope,
+                excluding: [ownProcess] + CoreAudioHardware.processes(of: options.excludedApps))
             try HALError.check(AudioHardwareCreateProcessTap(description, &resources.tap), "Creating the tap")
 
             let tapFormat = try HALObject(id: resources.tap).value(
@@ -57,7 +61,7 @@ final class CoreAudioTapSession: TapSession, @unchecked Sendable { // `resources
 
             let range = try aggregate.value(
                 kAudioDevicePropertyBufferFrameSizeRange, initial: AudioValueRange(mMinimum: 0, mMaximum: 0))
-            let frames = min(max(Self.preferredBufferFrames, UInt32(range.mMinimum)), UInt32(range.mMaximum))
+            let frames = min(max(UInt32(options.bufferFrames), UInt32(range.mMinimum)), UInt32(range.mMaximum))
             try aggregate.set(kAudioDevicePropertyBufferFrameSize, to: frames)
             bufferFrames = Int(try aggregate.value(kAudioDevicePropertyBufferFrameSize, initial: frames))
 
@@ -72,8 +76,8 @@ final class CoreAudioTapSession: TapSession, @unchecked Sendable { // `resources
                 AudioDeviceCreateIOProcID(
                     resources.aggregate, RKKernelIOProc, UnsafeMutableRawPointer(kernel), &resources.ioProc),
                 "Creating the audio callback")
-            Self.log.info("""
-                Opened: scope \(scope.rawValue, privacy: .public), device \(device.sampleRate) Hz, \
+            Self.log.notice("""
+                Opened: scope \(options.scope.rawValue, privacy: .public), device \(device.sampleRate) Hz, \
                 tap \(tapFormat.mSampleRate) Hz x\(tapFormat.mChannelsPerFrame), \
                 aggregate \(self.sampleRate) Hz, buffer \(self.bufferFrames)
                 """)
@@ -97,6 +101,33 @@ final class CoreAudioTapSession: TapSession, @unchecked Sendable { // `resources
 
     func readMeters() -> Meters {
         resources.withLock { $0.kernel.map(RKKernelReadMeters) ?? Meters() }
+    }
+
+    func readRecentOutput(into samples: inout [Float]) {
+        resources.withLock { resources in
+            guard let kernel = resources.kernel else { return }
+            samples.withUnsafeMutableBufferPointer { RKKernelReadHistory(kernel, $0.baseAddress!, UInt32($0.count)) }
+        }
+    }
+
+    func apply(_ settings: RenderSettings) {
+        let sections = settings.sections.map { RKBiquad(b0: $0.b0, b1: $0.b1, b2: $0.b2, a1: $0.a1, a2: $0.a2) }
+        // The lock also keeps this to one caller at a time, as the kernel requires.
+        resources.withLock { resources in
+            guard let kernel = resources.kernel else { return }
+            RKKernelSetEqualizer(kernel, settings.gain, sections, UInt32(sections.count))
+        }
+    }
+
+    func exclude(_ apps: Set<String>) throws {
+        let processes = [ownProcess] + CoreAudioHardware.processes(of: apps)
+        try resources.withLock { resources in
+            // Called whenever any app starts or stops, so usually nothing changes.
+            guard resources.tap != kAudioObjectUnknown, Set(processes) != Set(description.processes) else { return }
+            description.processes = processes
+            try AudioHardwareTap(id: resources.tap).setDescription(description)
+            Self.log.notice("Now leaving out \(processes.count - 1) processes")
+        }
     }
 
     func beginPlayback() throws {
@@ -135,9 +166,9 @@ final class CoreAudioTapSession: TapSession, @unchecked Sendable { // `resources
         }
     }
 
-    private static func makeDescription(device: OutputDevice, scope: TapScope) throws -> CATapDescription {
-        // Our own output must never reach the tap, or it would feed back. If the
-        // process object is missing, refuse to start instead of risking that.
+    /// Our own output must never reach the tap, or it would feed back. If the
+    /// process object is missing, refuse to start instead of risking that.
+    private static func findOwnProcess() throws -> AudioObjectID {
         var address = HALObject.address(kAudioHardwarePropertyTranslatePIDToProcessObject)
         var pid = getpid()
         var ownProcess = AudioObjectID(kAudioObjectUnknown)
@@ -149,10 +180,15 @@ final class CoreAudioTapSession: TapSession, @unchecked Sendable { // `resources
         guard ownProcess != kAudioObjectUnknown else {
             throw HALError(operation: "Finding this app's audio process", status: kAudioHardwareBadObjectError)
         }
+        return ownProcess
+    }
 
+    private static func makeDescription(
+        device: OutputDevice, scope: TapScope, excluding processes: [AudioObjectID]
+    ) -> CATapDescription {
         let description = switch scope {
-        case .allApps: CATapDescription(stereoGlobalTapButExcludeProcesses: [ownProcess])
-        case .currentDevice: CATapDescription(excludingProcesses: [ownProcess], deviceUID: device.uid, stream: 0)
+        case .allApps: CATapDescription(stereoGlobalTapButExcludeProcesses: processes)
+        case .currentDevice: CATapDescription(excludingProcesses: processes, deviceUID: device.uid, stream: 0)
         }
         description.name = "Audiolyzer"
         description.uuid = UUID()

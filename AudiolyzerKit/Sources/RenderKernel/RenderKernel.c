@@ -61,6 +61,10 @@ struct RKKernel {
     _Atomic double renderSecondsTotal;
     _Atomic double renderSecondsPeak;
     _Atomic double addedDelaySeconds;
+    // Recent output for the spectrum. Readers use at most half of it, so the
+    // writer needs many callbacks to catch up with a read in progress.
+    _Atomic uint64_t historyCount;
+    _Atomic float history[RKHistoryFrames];
 };
 
 // The audio thread is the only writer of the counters, so a relaxed load and
@@ -105,6 +109,14 @@ void RKKernelSetEqualizer(RKKernel *kernel, double gain, const RKBiquad *bands, 
     // Publish the slot and take back whichever one is free.
     kernel->writerSlot =
         atomic_exchange_explicit(&kernel->shared, kernel->writerSlot | FRESH, memory_order_acq_rel) & ~FRESH;
+}
+
+void RKKernelReadHistory(const RKKernel *kernel, float *samples, uint32_t count) {
+    const uint64_t end = atomic_load_explicit(&kernel->historyCount, memory_order_acquire);
+    for (uint32_t i = 0; i < count; i++) {
+        const uint64_t age = count - i;
+        samples[i] = age <= end && age <= RKHistoryFrames / 2 ? LOAD(kernel->history[(end - age) % RKHistoryFrames]) : 0;
+    }
 }
 
 uint32_t RKKernelLookaheadFrames(const RKKernel *kernel) { return kernel->limiter.window - 1; }
@@ -227,6 +239,7 @@ void RKKernelRender(RKKernel *kernel, const AudioBufferList *input, AudioBufferL
 
     double left[BLOCK_FRAMES], right[BLOCK_FRAMES];
     double *const block[2] = {left, right};
+    const uint64_t played = LOAD(kernel->historyCount);
 
     for (uint32_t start = 0; start < frames; start += BLOCK_FRAMES) {
         const uint32_t count = frames - start < BLOCK_FRAMES ? frames - start : BLOCK_FRAMES;
@@ -261,6 +274,7 @@ void RKKernelRender(RKKernel *kernel, const AudioBufferList *input, AudioBufferL
             else if (fade > target) fade = fmax(fade - kernel->fadeStep, target);
 
             const uint32_t o = start + i;
+            STORE(kernel->history[(played + o) % RKHistoryFrames], (float)(0.5 * (left[i] + right[i]) * fade));
             if (outRight.samples) {
                 outLeft.samples[o * outLeft.stride] = (float)(left[i] * fade);
                 outRight.samples[o * outRight.stride] = (float)(right[i] * fade);
@@ -274,6 +288,7 @@ void RKKernelRender(RKKernel *kernel, const AudioBufferList *input, AudioBufferL
     // permanent silence or noise, so recover instead.
     if (broken) resetProcessing(kernel);
 
+    atomic_store_explicit(&kernel->historyCount, played + frames, memory_order_release);
     kernel->fade = fade;
     kernel->zeroRun = zeroRun;
     if (signal) INCREMENT(kernel->signalCycles);

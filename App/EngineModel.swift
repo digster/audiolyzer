@@ -18,7 +18,7 @@ final class EngineModel {
     var scope: TapScope {
         didSet {
             defaults.set(scope.rawValue, forKey: Key.scope)
-            Task { [engine, scope] in await engine.setScope(scope) }
+            Task { [engine, scope] in await engine.setOptions(CaptureOptions(scope: scope)) }
         }
     }
 
@@ -27,7 +27,7 @@ final class EngineModel {
         static let scope = "tapScope"
     }
     private let defaults: UserDefaults
-    private let engine: PassthroughEngine
+    private let engine: EqualizerEngine
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -35,7 +35,7 @@ final class EngineModel {
         let isEnabled = defaults.bool(forKey: Key.isEnabled)
         self.scope = scope
         self.isEnabled = isEnabled
-        let engine = PassthroughEngine(hardware: CoreAudioHardware(), scope: scope)
+        let engine = EqualizerEngine(hardware: CoreAudioHardware(), options: CaptureOptions(scope: scope))
         self.engine = engine
 
         Task { await engine.run() }

@@ -51,8 +51,10 @@ struct HALObject: Hashable, Sendable {
         return result?.takeRetainedValue() as String? ?? ""
     }
 
-    func objects(_ selector: AudioObjectPropertySelector) throws -> [HALObject] {
-        var address = Self.address(selector)
+    func objects(
+        _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal
+    ) throws -> [HALObject] {
+        var address = Self.address(selector, scope)
         var size: UInt32 = 0
         try HALError.check(AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size), "Sizing \(selector.text)")
         guard size > 0 else { return [] }
