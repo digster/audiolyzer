@@ -24,3 +24,4 @@ Plan for it.
 - Keep working on everything one after the other, we'll check everything at the end.
 - I can't try call now, but most of the other things are working. Regarding AutoEQ, on the site, what app am I supposed to select to download the file format?
 - Add the hint. Names the right option in the import menu and the error message
+- Apart from the call check is everything else done? If yes, then open a pull request and also set a tag for the commit.

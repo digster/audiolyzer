@@ -57,7 +57,7 @@ Open `Audiolyzer.xcodeproj` to work on the app. [ARCHITECTURE.md](ARCHITECTURE.m
 
 ## Credits
 
-The WH-1000XM5 preset comes from [AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT), based on a measurement by oratory1990. Check the measurement's own terms before distributing the app.
+The WH-1000XM5 preset comes from [AutoEq](https://github.com/jaakkopasanen/AutoEq), based on a measurement by oratory1990. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for its license.
 
 ## License
 
