@@ -25,3 +25,5 @@ Plan for it.
 - I can't try call now, but most of the other things are working. Regarding AutoEQ, on the site, what app am I supposed to select to download the file format?
 - Add the hint. Names the right option in the import menu and the error message
 - Apart from the call check is everything else done? If yes, then open a pull request and also set a tag for the commit.
+- (On merging now or after trying a call) No merge it. I'll do the call in the future.
+- Commit any pending changes and push the PR.
