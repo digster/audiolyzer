@@ -32,7 +32,11 @@ struct PresetMenu: View {
             Button("Rename…") { begin(.rename, name: model.preset?.name ?? "") }.disabled(model.preset == nil)
             Button("Remove…", role: .destructive) { isRemoving = true }.disabled(model.preset == nil)
             Divider()
-            Button("Import AutoEq File…") { isImporting = true }.keyboardShortcut("o")
+            Button { isImporting = true } label: {
+                Text("Import AutoEq File…")
+                Text(PresetText.downloadHint) // menus show a second line as a subtitle
+            }
+            .keyboardShortcut("o")
             Button("Export…") { isExporting = true }.keyboardShortcut("e")
         } label: {
             Text(title)

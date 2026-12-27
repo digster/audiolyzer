@@ -5,6 +5,10 @@ import Foundation
 ///     Preamp: -6.2 dB
 ///     Filter 1: ON PK Fc 2448 Hz Gain 6.9 dB Q 2.46
 public enum PresetText {
+    /// What to do on AutoEq's website to get a file in this format. The site lists
+    /// it under the name of a Windows app, next to one that doesn't work here.
+    public static let downloadHint = "On autoeq.app, choose “EqualizerAPO ParametricEq”."
+
     public enum ParseError: Error, Equatable, LocalizedError {
         case noFilters
         case tooManyFilters(Int)
@@ -12,7 +16,7 @@ public enum PresetText {
 
         public var errorDescription: String? {
             switch self {
-            case .noFilters: "This file has no EQ filters in it."
+            case .noFilters: "This file has no EQ filters in it. \(downloadHint)"
             case .tooManyFilters(let count):
                 "This file has \(count) filters. Audiolyzer supports up to \(EQSettings.maximumBands)."
             case .unsupported(let line, let text): "Line \(line) isn't supported: \(text)"

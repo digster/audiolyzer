@@ -173,6 +173,13 @@ enum AutoEqReference {
         #expect(throws: PresetText.ParseError.noFilters) { try PresetText.parse(text) }
     }
 
+    /// The website's graphic format is easy to download by mistake.
+    @Test func wrongDownloadSaysWhichOneToPick() {
+        #expect { try PresetText.parse("GraphicEQ: 20 -3.7; 21 -3.7; 22 -3.6") } throws: { error in
+            error.localizedDescription.contains("EqualizerAPO ParametricEq")
+        }
+    }
+
     @Test(arguments: [
         "Filter 1: ON XX Fc 100 Hz", "Filter 1: ON PK Fc abc Hz Gain 1 dB", "Filter 1: ON PK Fc 100 Hz", "Filter 1:",
         "Filter 1: ON PK Fc nan Hz Gain 1 dB Q 1",
