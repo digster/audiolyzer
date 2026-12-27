@@ -128,6 +128,16 @@ enum AutoEqReference {
         #expect(settings.preamp == .automatic)
     }
 
+    /// autoeq.app writes slightly different files than the AutoEq repository.
+    @Test func readsFilesFromTheAutoEqWebsite() throws {
+        let text = "Preamp: -6.25 dB\nFilter 1: ON LSC Fc 105.0 Hz Gain -3.2 dB Q 0.70\n"
+            + "Filter 2: ON PK Fc 2448.3 Hz Gain 6.9 dB Q 2.46\nFilter 3: ON HSC Fc 10000.0 Hz Gain 4.9 dB Q 0.70\n"
+        let bands = try PresetText.parse(text).bands
+        #expect(bands.map(\.kind) == [.lowShelf, .peak, .highShelf])
+        #expect(bands.map(\.frequency) == [105, 2_448.3, 10_000])
+        #expect(bands.map(\.gain) == [-3.2, 6.9, 4.9])
+    }
+
     @Test func survivesARoundTrip() throws {
         var original = try AutoEqReference.settings()
         original.bands[2].isEnabled = false

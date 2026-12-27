@@ -28,7 +28,7 @@ Without a certificate the app still works, but macOS asks for the audio permissi
 
 Turn the equalizer on and allow **System Audio Recording** when macOS asks. Sound is processed in memory and never saved or sent. macOS shows its recording indicator while the equalizer is active.
 
-- **Other headphones:** download their `ParametricEQ.txt` from AutoEq, then choose Import AutoEq File in the preset menu, or drop the file on the window.
+- **Other headphones:** on [autoeq.app](https://autoeq.app), pick your headphones, select **EqualizerAPO ParametricEq** as the equalizer app and download the file. Then choose Import AutoEq File in the preset menu, or drop the file on the window.
 - **Calls:** Bluetooth headsets switch to a low-quality mode while their microphone is in use. Audiolyzer steps aside until the call ends.
 - **Apps that should sound untouched:** add them in Settings > Apps.
 - **Sony headphones:** turn off the EQ in Sony's phone app, or the two add up.

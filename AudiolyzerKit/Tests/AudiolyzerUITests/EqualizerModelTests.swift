@@ -90,7 +90,7 @@ private nonisolated struct NoHardware: AudioHardware {
     }
 
     @Test(arguments: [
-        ("Sony WH-1000XM5 ParametricEQ.txt", "Sony WH-1000XM5"), ("My EQ.txt", "My EQ"), ("a FixedBandEQ.txt", "a"),
+        ("Sony WH-1000XM5 ParametricEQ.txt", "Sony WH-1000XM5"), ("Sony WH-1000XM5 ParametricEq.txt", "Sony WH-1000XM5"), ("My EQ.txt", "My EQ"), ("a FixedBandEQ.txt", "a"),
         ("bass_parametric_eq.txt", "bass"),
     ])
     func namesPresetsAfterTheirFile(file: String, name: String) {
