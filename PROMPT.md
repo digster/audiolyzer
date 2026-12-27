@@ -27,3 +27,4 @@ Plan for it.
 - Apart from the call check is everything else done? If yes, then open a pull request and also set a tag for the commit.
 - (On merging now or after trying a call) No merge it. I'll do the call in the future.
 - Commit any pending changes and push the PR.
+- Merge it
